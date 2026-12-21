@@ -90,7 +90,7 @@ test('navigation progress only renders while pending', () => {
 test('route skeletons expose busy state and stable media shapes', () => {
     const movie = render(createElement(MovieDetailSkeleton));
     assert.equal(movie.getByLabelText('Загрузка фильма').getAttribute('aria-busy'), 'true');
-    assert.ok(movie.container.querySelector('.h-60'));
+    assert.ok(movie.container.querySelector('[class~="aspect-2/3"]'));
     assert.ok(movie.container.querySelector('.h-16'));
     movie.unmount();
 

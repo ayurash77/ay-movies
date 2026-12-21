@@ -40,7 +40,14 @@ export function MovieDetailSkeleton() {
             aria-label="Загрузка фильма"
             className="flex flex-col gap-6"
         >
-            <Skeleton className="-mx-4 -mt-5 h-60 sm:mx-0 sm:mt-0 sm:h-72 lg:h-80"/>
+            <div className="-mx-4 -mt-5 flex gap-3.5 bg-secondary p-4 sm:mx-0 sm:mt-0 sm:gap-6 sm:rounded-xl">
+                <Skeleton className="aspect-2/3 w-[28%] max-w-40 shrink-0 self-start"/>
+                <div className="flex flex-1 flex-col gap-3">
+                    <Skeleton className="h-7 w-3/4"/>
+                    <Skeleton className="h-4 w-1/2"/>
+                    <Skeleton className="mt-auto h-6 w-full"/>
+                </div>
+            </div>
             <Skeleton className="h-16 w-full"/>
             <div className="flex gap-2">
                 <Skeleton className="h-8 w-24"/>

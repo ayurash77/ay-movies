@@ -31,11 +31,10 @@ function MovieBanner({ movie, frame }: { movie: MovieDetails; frame?: string | n
         movie.durationMin && `${movie.durationMin} мин`,
         movie.kind === 'SERIES' && movie.seasonsCount && `${movie.seasonsCount} сез.`,
         movie.kind === 'SERIES' && episodeCount && `${episodeCount} сер.`,
-        movie.country,
     ].filter(Boolean);
 
     return (
-        <section className="relative isolate -mx-4 -mt-5 flex min-h-60 items-end gap-4 overflow-hidden bg-secondary px-4 py-5 sm:mx-0 sm:mt-0 sm:min-h-72 sm:rounded-xl sm:p-8 lg:min-h-80">
+        <section className="relative isolate -mx-4 -mt-5 flex items-stretch gap-3.5 overflow-hidden bg-secondary p-4 sm:mx-0 sm:mt-0 sm:gap-6 sm:rounded-xl">
             <ProgressiveImage
                 src={wideImage || movie.posterUrl || undefined}
                 alt=""
@@ -46,30 +45,33 @@ function MovieBanner({ movie, frame }: { movie: MovieDetails; frame?: string | n
                 fallback={<div className="size-full bg-linear-to-br from-primary/30 to-background"/>}
             />
             <div className="absolute inset-0 -z-10 bg-linear-to-t from-surface via-black/55 to-black/5 sm:bg-linear-to-r sm:from-black/90 sm:via-black/50 sm:to-black/10"/>
-            <div className="min-w-0 flex-1 text-white [text-shadow:0_1px_6px_rgb(0_0_0/0.8)]">
-                <h1 className="text-balance text-3xl font-bold leading-tight tracking-tight wrap-anywhere sm:text-5xl">
+            {movie.posterUrl ? (
+                <ProgressiveImage
+                    src={movie.posterUrl}
+                    alt={`Постер: ${movie.title}`}
+                    wrapperClassName="aspect-2/3 w-[28%] max-w-40 shrink-0 self-start rounded-md shadow-xl empty:hidden"
+                    className="object-cover"
+                    fallback={null}
+                />
+            ) : null}
+            <div className="flex min-w-0 flex-1 flex-col text-white [text-shadow:0_1px_6px_rgb(0_0_0/0.8)]">
+                <h1 className="text-balance text-3xl font-bold tracking-tight wrap-anywhere [text-box:trim-both_cap_alphabetic] sm:text-5xl leading-[1.08] max-[380px]:text-2xl max-[380px]:leading-[1.08]">
                     {movie.title}
                 </h1>
-                <p className="mt-2 text-sm leading-relaxed text-white/90 sm:text-base">{facts.join(' · ')}</p>
+                <p className="mt-[15px] text-sm text-white/90 sm:text-base leading-[1.45] max-[380px]:mt-2 max-[380px]:text-[13px]">
+                    {facts.join(' · ')}
+                    {movie.country ? <span className="block">{movie.country}</span> : null}
+                </p>
                 {genres.length > 0 ? (
-                    <div className="mt-3 flex flex-wrap gap-1.5">
+                    <div className="mt-auto flex flex-wrap gap-1.5 pt-2.5 max-[380px]:gap-1">
                         {genres.map((genre) => (
-                            <span key={genre} className="rounded-full border border-white/15 bg-black/35 px-2.5 py-1 text-xs backdrop-blur-md">
+                            <span key={genre} className="max-w-full rounded-full border border-white/15 wrap-anywhere bg-black/35 px-2.5 py-1 text-xs backdrop-blur-md max-[380px]:px-1.5 max-[380px]:text-[11px]">
                                 {genre}
                             </span>
                         ))}
                     </div>
                 ) : null}
             </div>
-            {!wideImage && movie.posterUrl ? (
-                <ProgressiveImage
-                    src={movie.posterUrl}
-                    alt={`Постер: ${movie.title}`}
-                    wrapperClassName="aspect-2/3 w-[28%] max-w-40 shrink-0 self-center rounded-md shadow-xl empty:hidden"
-                    className="object-cover"
-                    fallback={null}
-                />
-            ) : null}
         </section>
     );
 }
