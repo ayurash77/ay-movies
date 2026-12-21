@@ -40,32 +40,17 @@ export function MovieDetailSkeleton() {
             aria-label="Загрузка фильма"
             className="flex flex-col gap-6"
         >
-            <div className="flex flex-col gap-8 lg:flex-row">
-                <Skeleton className="aspect-2/3 w-full max-w-72 shrink-0 self-start"/>
-                <div className="flex min-w-0 flex-1 flex-col gap-5">
-                    <Skeleton className="h-5 w-40"/>
-                    <div className="flex gap-2">
-                        <Skeleton className="h-9 w-32"/>
-                        <Skeleton className="h-9 w-28"/>
-                    </div>
-                    <Skeleton className="h-4 w-3/4"/>
-                    <div className="flex gap-2">
-                        <Skeleton className="h-7 w-20 rounded-full"/>
-                        <Skeleton className="h-7 w-24 rounded-full"/>
-                        <Skeleton className="h-7 w-16 rounded-full"/>
-                    </div>
-                    <div className="flex gap-5 border-b border-border/50 pb-3">
-                        <Skeleton className="h-5 w-24"/>
-                        <Skeleton className="h-5 w-32"/>
-                    </div>
-                    <Skeleton className="aspect-video w-full max-w-xl"/>
-                    <Skeleton className="h-6 w-36"/>
-                    <div className="flex flex-col gap-2">
-                        <Skeleton className="h-4 w-full"/>
-                        <Skeleton className="h-4 w-11/12"/>
-                        <Skeleton className="h-4 w-3/4"/>
-                    </div>
-                </div>
+            <Skeleton className="-mx-4 -mt-5 h-60 sm:mx-0 sm:mt-0 sm:h-72 lg:h-80"/>
+            <Skeleton className="h-16 w-full"/>
+            <div className="flex gap-2">
+                <Skeleton className="h-8 w-24"/>
+                <Skeleton className="h-8 w-32"/>
+            </div>
+            <Skeleton className="h-6 w-36"/>
+            <div className="flex max-w-prose flex-col gap-2">
+                <Skeleton className="h-4 w-full"/>
+                <Skeleton className="h-4 w-full"/>
+                <Skeleton className="h-4 w-3/4"/>
             </div>
         </div>
     );

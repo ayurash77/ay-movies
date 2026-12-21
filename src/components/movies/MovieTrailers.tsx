@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Clapperboard, ExternalLink, Film, Play } from 'lucide-react';
+import { Clapperboard, ExternalLink, Play } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { ProgressiveImage } from '@/components/ui/progressive-image';
@@ -26,23 +26,17 @@ type VideoCardProps = {
     onSelect: (video: DisplayMovieVideo) => void;
 };
 
-function VideoVisual({ thumbnailUrl, title }: { thumbnailUrl: string | null; title: string }) {
+function VideoVisual({ thumbnailUrl, title, onError }: { thumbnailUrl: string; title: string; onError: () => void }) {
     return (
         <div className="relative aspect-video overflow-hidden bg-muted">
             <ProgressiveImage
-                src={thumbnailUrl ?? undefined}
+                src={thumbnailUrl}
+                onError={onError}
                 alt=""
                 loading="lazy"
                 wrapperClassName="absolute inset-0"
                 className="object-cover"
-                fallback={(
-                    <div
-                        data-testid="video-thumbnail-fallback"
-                        className="flex size-full items-center justify-center text-muted-foreground"
-                    >
-                        <Film className="size-10" aria-hidden="true"/>
-                    </div>
-                )}
+                fallback={null}
             />
             <div className="absolute inset-0 bg-black/25" aria-hidden="true"/>
             <span
@@ -57,9 +51,17 @@ function VideoVisual({ thumbnailUrl, title }: { thumbnailUrl: string | null; tit
 }
 
 function VideoCard({ video, className, onSelect }: VideoCardProps) {
+    const [ failed, setFailed ] = useState(false);
+    const thumbnail = failed ? null : video.thumbnailUrl;
     const content = (
         <>
-            <VideoVisual thumbnailUrl={video.thumbnailUrl} title={video.title}/>
+            {!thumbnail ? (
+                <span data-testid="video-thumbnail-fallback" className="ml-3 grid size-9 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
+                    <Play className="size-4 fill-current"/>
+                </span>
+            ) : (
+                <VideoVisual thumbnailUrl={thumbnail} title={video.title} onError={() => setFailed(true)}/>
+            )}
             <span className="flex min-w-0 flex-col gap-0.5 p-3 text-left">
                 <span className="line-clamp-2 text-sm font-medium leading-snug">{video.title}</span>
                 <span className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -71,6 +73,7 @@ function VideoCard({ video, className, onSelect }: VideoCardProps) {
     );
     const cardClassName = cn(
         'block w-[min(78vw,19rem)] shrink-0 overflow-hidden rounded-lg border border-border bg-card text-card-foreground shadow-sm transition-colors hover:border-primary/60 sm:w-72',
+        !thumbnail && 'flex w-60 items-center self-start sm:w-64',
         className,
     );
 
@@ -112,7 +115,6 @@ export function MovieTrailers({
         [ automaticVideos, manualUrls ],
     );
     const previewVideos = videos.slice(0, 4);
-    const embedUrl = selected ? movieVideoEmbedUrl(selected.url) : null;
 
     if (videos.length === 0) return null;
 
@@ -166,27 +168,61 @@ export function MovieTrailers({
                 </DialogContent>
             </Dialog>
 
-            <Dialog open={selected !== null} onOpenChange={(open) => !open && setSelected(null)}>
-                <DialogContent className="max-w-4xl p-3 sm:p-4">
-                    <DialogHeader>
-                        <DialogTitle>{selected?.title ?? 'Трейлер'}</DialogTitle>
-                        <DialogDescription className="text-sm text-muted-foreground">
-                            {title}{selected?.sourceLabel ? ` · ${selected.sourceLabel}` : ''}
-                        </DialogDescription>
-                    </DialogHeader>
-                    {selected && embedUrl ? (
-                        <div className="aspect-video overflow-hidden rounded-md bg-black">
-                            <iframe
-                                src={embedUrl}
-                                title={`${selected.title}: ${title}`}
-                                className="size-full"
-                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                                allowFullScreen
-                            />
-                        </div>
-                    ) : null}
-                </DialogContent>
-            </Dialog>
+            <VideoDialog title={title} selected={selected} onClose={() => setSelected(null)}/>
         </section>
+    );
+}
+
+function VideoDialog({ title, selected, onClose }: {
+    title: string;
+    selected: DisplayMovieVideo | null;
+    onClose: () => void;
+}) {
+    const embedUrl = selected ? movieVideoEmbedUrl(selected.url) : null;
+    return (
+        <Dialog open={selected !== null} onOpenChange={(open) => !open && onClose()}>
+            <DialogContent className="max-w-4xl p-3 sm:p-4">
+                <DialogHeader>
+                    <DialogTitle>{selected?.title ?? 'Трейлер'}</DialogTitle>
+                    <DialogDescription className="text-sm text-muted-foreground">
+                        {title}{selected?.sourceLabel ? ` · ${selected.sourceLabel}` : ''}
+                    </DialogDescription>
+                </DialogHeader>
+                {selected && embedUrl ? (
+                    <div className="aspect-video overflow-hidden rounded-md bg-black">
+                        <iframe
+                            src={embedUrl}
+                            title={`${selected.title}: ${title}`}
+                            className="size-full"
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                            allowFullScreen
+                        />
+                    </div>
+                ) : null}
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+export function TrailerButton({ video, title }: { video: DisplayMovieVideo; title: string }) {
+    const [ open, setOpen ] = useState(false);
+    const label = video.kind === 'TEASER' ? 'Тизер' : 'Трейлер';
+    if (!movieVideoEmbedUrl(video.url)) {
+        return (
+            <Button asChild size="sm">
+                <a href={video.url} target="_blank" rel="noreferrer">
+                    <Play className="fill-current"/>{label}
+                </a>
+            </Button>
+        );
+    }
+
+    return (
+        <>
+            <Button type="button" size="sm" onClick={() => setOpen(true)}>
+                <Play className="fill-current"/>{label}
+            </Button>
+            <VideoDialog title={title} selected={open ? video : null} onClose={() => setOpen(false)}/>
+        </>
     );
 }

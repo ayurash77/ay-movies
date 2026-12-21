@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { Link } from '@tanstack/react-router';
 
@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import type { ExternalRatings } from '@/lib/movie-lookup-types';
 import { cn, formatRating } from '@/lib/utils';
 
+const compactVotes = new Intl.NumberFormat('ru-RU', { notation: 'compact', maximumFractionDigits: 1 });
 const voteFormatter = new Intl.NumberFormat('ru-RU');
 
 function formatVotes(votes: number) {
@@ -35,16 +36,17 @@ const RATING_VALUES = [ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 ] as const;
 
 function RatingTile({ label, value, votes }: { label: string; value: string; votes?: number | null }) {
     return (
-        <div className="flex min-h-24 flex-col justify-between gap-2 bg-card p-3">
-            <span className="text-xs font-medium text-muted-foreground">{label}</span>
-            <div>
-                <div className="text-xl font-semibold tabular-nums">{value}</div>
-                {votes != null ? (
-                    <div className="text-xs tabular-nums text-muted-foreground">
-                        {formatVotes(votes)}
-                    </div>
-                ) : null}
-            </div>
+        <div className="flex min-w-0 flex-col items-center bg-card py-2" title={votes == null ? undefined : formatVotes(votes)}>
+            <span className="text-[11px] font-medium text-foreground/80 sm:text-xs">
+                {label === 'Кинопоиск' ? <><span className="sm:hidden">КП</span><span className="hidden sm:inline">{label}</span></> : label}
+            </span>
+            <span className="text-lg font-semibold tabular-nums sm:text-xl">{value}</span>
+            {votes != null ? (
+                <span className="text-[11px] text-foreground/75 sm:text-xs">
+                    <span className="sm:hidden" aria-hidden="true">{compactVotes.format(votes)}</span>
+                    <span className="sr-only sm:not-sr-only">{formatVotes(votes)}</span>
+                </span>
+            ) : null}
         </div>
     );
 }
@@ -145,7 +147,8 @@ export function RatingPickerPanel({ value, onRate, onClose }: {
     );
 }
 
-function RatingPicker({ value, onRate }: {
+function RatingPicker({ value, onRate, children }: {
+    children: ReactNode;
     value: number | null;
     onRate: (value: number | null) => boolean | void | Promise<boolean | void>;
 }) {
@@ -154,14 +157,13 @@ function RatingPicker({ value, onRate }: {
     return (
         <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
             <PopoverPrimitive.Trigger asChild>
-                <Button
+                <button
                     type="button"
-                    variant="outline"
-                    size="sm"
+                    className="min-w-0 cursor-pointer bg-card hover:bg-secondary"
                     aria-label={value == null ? 'Оценить' : 'Изменить оценку'}
                 >
-                    {value == null ? 'Оценить' : 'Изменить'}
-                </Button>
+                    {children}
+                </button>
             </PopoverPrimitive.Trigger>
             <PopoverPrimitive.Portal>
                 <PopoverPrimitive.Content
@@ -191,10 +193,23 @@ export function MovieRatings({
     isAuthed,
     onRate,
 }: MovieRatingsProps) {
+    const localRating = (
+        <span title={formatVotes(ratingCount)} className="flex flex-col items-center justify-center py-2 text-primary">
+            <span className="text-[11px] font-medium sm:text-xs">AY Movies</span>
+            <span className="text-lg font-semibold tabular-nums sm:text-xl">
+                {ratingCount > 0 ? formatRating(avgRating) : '—'}
+            </span>
+            <span className="text-[11px] sm:text-xs">
+                {myRating != null ? `Ваша: ${myRating}` : 'Оценить'}
+            </span>
+            <span className="sr-only">{formatVotes(ratingCount)}</span>
+        </span>
+    );
+
     return (
         <section className="flex flex-col gap-3">
-            <h2 className="text-lg font-semibold">Рейтинги</h2>
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-px overflow-hidden rounded-md border border-border bg-border">
+            <h2 className="sr-only">Рейтинги</h2>
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(20%,1fr))] gap-px overflow-hidden rounded-md border border-border bg-border">
                 {externalRatings.kinopoisk ? (
                     <RatingTile
                         label="Кинопоиск"
@@ -216,26 +231,13 @@ export function MovieRatings({
                         votes={externalRatings.russianCritics.votes}
                     />
                 ) : null}
-                <div className="flex min-h-24 flex-col justify-between gap-2 bg-card p-3">
-                    <div className="flex items-start justify-between gap-2">
-                        <span className="text-xs font-medium text-muted-foreground">AY Movies</span>
-                        <span className="text-xs tabular-nums text-muted-foreground">
-                            {ratingCount > 0 ? formatVotes(ratingCount) : 'Нет оценок'}
-                        </span>
-                    </div>
-                    <div className="flex items-end justify-between gap-2">
-                        <span className="text-xl font-semibold tabular-nums">
-                            {ratingCount > 0 ? formatRating(avgRating) : '—'}
-                        </span>
-                        {isAuthed ? (
-                            <RatingPicker value={myRating} onRate={onRate}/>
-                        ) : (
-                            <Link to="/sign-in" className="text-xs text-primary hover:underline">
-                                Войти и оценить
-                            </Link>
-                        )}
-                    </div>
-                </div>
+                {isAuthed ? (
+                    <RatingPicker value={myRating} onRate={onRate}>{localRating}</RatingPicker>
+                ) : (
+                    <Link to="/sign-in" aria-label="Войти и оценить" className="min-w-0 bg-card hover:bg-secondary">
+                        {localRating}
+                    </Link>
+                )}
             </div>
         </section>
     );

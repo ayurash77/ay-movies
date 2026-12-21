@@ -1,6 +1,6 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createFileRoute, Link, notFound, useRouter } from '@tanstack/react-router';
-import { ArrowLeft, Clock, ExternalLink, Globe, Pencil, Tv, User } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ExternalLink, Globe, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import { z } from 'zod';
 
@@ -8,9 +8,10 @@ import { PageTitle } from '@/components/AppTitle';
 import { MovieDetailSkeleton } from '@/components/loading/RouteSkeletons';
 import { ReviewsSection } from '@/components/movies/ReviewsSection';
 import { MovieCast } from '@/components/movies/MovieCast';
-import { MoviePoster } from '@/components/movies/MoviePoster';
+import { ProgressiveImage } from '@/components/ui/progressive-image';
+import { mergeMovieVideoSources } from '@/lib/movie-videos';
 import { MovieRatings } from '@/components/movies/MovieRatings';
-import { MovieTrailers } from '@/components/movies/MovieTrailers';
+import { MovieTrailers, TrailerButton } from '@/components/movies/MovieTrailers';
 import { SeriesSeasons } from '@/components/movies/SeriesSeasons';
 import { WatchButtons } from '@/components/movies/WatchButtons';
 import { Button } from '@/components/ui/button';
@@ -20,13 +21,57 @@ import { normalizeStoredGenres } from '@/lib/movie-merge';
 import { getMovie, rateMovie } from '@/server/movies';
 import { getReviews, type MovieReview } from '@/server/reviews';
 
-function seriesMeta(movie: { seasonsCount: number | null; episodesPerSeason: number[] }) {
-    const seasons = movie.seasonsCount ? `${movie.seasonsCount} сез.` : null;
-    const episodesPerSeason = movie.episodesPerSeason ?? [];
-    const episodes = episodesPerSeason.length
-        ? `${episodesPerSeason.map((count, index) => `${index + 1}: ${count}`).join(', ')} сер.`
-        : null;
-    return [ seasons, episodes ].filter(Boolean).join(' · ');
+function MovieBanner({ movie, frame }: { movie: MovieDetails; frame?: string | null }) {
+    const [ failedFrame, setFailedFrame ] = useState<string | null>(null);
+    const wideImage = frame && frame !== failedFrame ? frame : null;
+    const genres = normalizeStoredGenres(movie.genres);
+    const episodeCount = movie.episodesPerSeason.reduce((sum, count) => sum + count, 0);
+    const facts = [
+        movie.year,
+        movie.durationMin && `${movie.durationMin} мин`,
+        movie.kind === 'SERIES' && movie.seasonsCount && `${movie.seasonsCount} сез.`,
+        movie.kind === 'SERIES' && episodeCount && `${episodeCount} сер.`,
+        movie.country,
+    ].filter(Boolean);
+
+    return (
+        <section className="relative isolate -mx-4 -mt-5 flex min-h-60 items-end gap-4 overflow-hidden bg-secondary px-4 py-5 sm:mx-0 sm:mt-0 sm:min-h-72 sm:rounded-xl sm:p-8 lg:min-h-80">
+            <ProgressiveImage
+                src={wideImage || movie.posterUrl || undefined}
+                alt=""
+                fetchPriority="high"
+                wrapperClassName="absolute inset-0 -z-20"
+                className={wideImage ? 'object-cover object-[50%_35%]' : 'scale-110 object-cover blur-xl'}
+                onError={() => { if (wideImage) setFailedFrame(wideImage); }}
+                fallback={<div className="size-full bg-linear-to-br from-primary/30 to-background"/>}
+            />
+            <div className="absolute inset-0 -z-10 bg-linear-to-t from-surface via-black/55 to-black/5 sm:bg-linear-to-r sm:from-black/90 sm:via-black/50 sm:to-black/10"/>
+            <div className="min-w-0 flex-1 text-white [text-shadow:0_1px_6px_rgb(0_0_0/0.8)]">
+                <h1 className="text-balance text-3xl font-bold leading-tight tracking-tight wrap-anywhere sm:text-5xl">
+                    {movie.title}
+                </h1>
+                <p className="mt-2 text-sm leading-relaxed text-white/90 sm:text-base">{facts.join(' · ')}</p>
+                {genres.length > 0 ? (
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                        {genres.map((genre) => (
+                            <span key={genre} className="rounded-full border border-white/15 bg-black/35 px-2.5 py-1 text-xs backdrop-blur-md">
+                                {genre}
+                            </span>
+                        ))}
+                    </div>
+                ) : null}
+            </div>
+            {!wideImage && movie.posterUrl ? (
+                <ProgressiveImage
+                    src={movie.posterUrl}
+                    alt={`Постер: ${movie.title}`}
+                    wrapperClassName="aspect-2/3 w-[28%] max-w-40 shrink-0 self-center rounded-md shadow-xl empty:hidden"
+                    className="object-cover"
+                    fallback={null}
+                />
+            ) : null}
+        </section>
+    );
 }
 
 function watchLinkLabel(url: string) {
@@ -65,35 +110,52 @@ function WatchLinksSection({ movie }: { movie: Pick<MovieDetails, 'watchLinks'> 
     );
 }
 
-function AboutSection({ movie, reviews, isAuthed, onRate }: {
+type AboutProps = {
     movie: MovieDetails;
     reviews: MovieReview[];
     isAuthed: boolean;
-    onRate: (value: number | null) => void;
-}) {
+};
+
+function AboutSection({ movie, reviews, isAuthed }: AboutProps) {
+    const description = useRef<HTMLParagraphElement>(null);
+    const [ expanded, setExpanded ] = useState(false);
+    const [ truncated, setTruncated ] = useState(false);
+
+    useEffect(() => {
+        const element = description.current;
+        if (!element || expanded) return;
+        const observer = new ResizeObserver(() => setTruncated(element.scrollHeight > element.clientHeight));
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, [ expanded, movie.description ]);
+
     return (
         <div className="flex flex-col gap-6">
+            <section className="flex max-w-[85ch] flex-col gap-2">
+                <h2 className="text-lg font-semibold">Описание</h2>
+                <p ref={description} className={`whitespace-pre-line leading-relaxed text-foreground/95 ${expanded ? '' : 'line-clamp-5'}`}>
+                    {movie.description}
+                </p>
+                {truncated ? (
+                    <button
+                        type="button"
+                        className="flex cursor-pointer items-center gap-1 self-start py-1 text-sm font-medium text-primary"
+                        aria-expanded={expanded}
+                        onClick={() => setExpanded(!expanded)}
+                    >
+                        {expanded ? 'Свернуть' : 'Читать дальше'}
+                        <ChevronDown className={expanded ? 'size-4 rotate-180' : 'size-4'}/>
+                    </button>
+                ) : null}
+                {movie.director ? <p className="text-sm text-foreground/80">Режиссёр: {movie.director}</p> : null}
+            </section>
+            <WatchLinksSection movie={movie}/>
+            <MovieCast cast={movie.cast} legacyStarring={movie.starring}/>
             <MovieTrailers
                 title={movie.title}
                 automaticVideos={movie.videos}
                 manualUrls={movie.trailerUrls}
             />
-            <section className="flex flex-col gap-4">
-                <h2 className="text-lg font-semibold">Описание</h2>
-                <p className="whitespace-pre-line leading-relaxed text-foreground/90">
-                    {movie.description}
-                </p>
-            </section>
-            <MovieRatings
-                externalRatings={movie.externalRatings}
-                avgRating={movie.avgRating}
-                ratingCount={movie.ratingCount}
-                myRating={movie.myRating}
-                isAuthed={isAuthed}
-                onRate={onRate}
-            />
-            <MovieCast cast={movie.cast} legacyStarring={movie.starring}/>
-            <WatchLinksSection movie={movie}/>
             <ReviewsSection
                 movieId={movie.id}
                 reviews={reviews}
@@ -103,12 +165,7 @@ function AboutSection({ movie, reviews, isAuthed, onRate }: {
     );
 }
 
-function SeriesTabs({ movie, reviews, isAuthed, onRate }: {
-    movie: MovieDetails;
-    reviews: MovieReview[];
-    isAuthed: boolean;
-    onRate: (value: number | null) => void;
-}) {
+function SeriesTabs({ movie, reviews, isAuthed }: AboutProps) {
     return (
         <Tabs defaultValue="about" className="gap-5">
             <TabsList className="h-auto w-full justify-start gap-6 overflow-x-auto rounded-none border-b border-border/60 bg-transparent p-0">
@@ -126,7 +183,7 @@ function SeriesTabs({ movie, reviews, isAuthed, onRate }: {
                 </TabsTrigger>
             </TabsList>
             <TabsContent value="about">
-                <AboutSection movie={movie} reviews={reviews} isAuthed={isAuthed} onRate={onRate}/>
+                <AboutSection movie={movie} reviews={reviews} isAuthed={isAuthed}/>
             </TabsContent>
             <TabsContent value="seasons">
                 <SeriesSeasons movie={movie}/>
@@ -164,7 +221,11 @@ function MoviePage() {
     const { from } = Route.useSearch();
     const { user } = Route.useRouteContext();
     const router = useRouter();
-    const displayGenres = normalizeStoredGenres(movie.genres);
+    const videos = useMemo(() => mergeMovieVideoSources(movie.videos, movie.trailerUrls), [ movie.videos, movie.trailerUrls ]);
+    const trailer = videos.find((video) => video.kind === 'TRAILER') ?? videos[0];
+    const frame = movie.seriesSeasons.flatMap((season) => season.episodes).find((episode) => episode.stillUrl)?.stillUrl
+        ?? videos.find((video) => video.thumbnailUrl)?.thumbnailUrl;
+    const Content = movie.kind === 'SERIES' ? SeriesTabs : AboutSection;
     const backTo = safeReturnPath(from);
     const headerLeading = useMemo(() => (
         <Button asChild variant="ghost" size="icon" aria-label="Назад">
@@ -199,93 +260,32 @@ function MoviePage() {
     };
 
     return (
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-4">
             <PageTitle
                 title={movie.title}
                 leading={headerLeading}
                 actions={headerActions}
             />
 
-            <div className="flex flex-col gap-8 lg:flex-row">
-                <div className="w-full max-w-72 shrink-0 self-start overflow-hidden rounded-lg border border-border">
-                    <MoviePoster
-                        posterUrl={movie.posterUrl}
-                        title={movie.title}
-                        loading="eager"
-                        fetchPriority="high"
-                    />
+            <MovieBanner movie={movie} frame={frame}/>
+            <MovieRatings
+                externalRatings={movie.externalRatings}
+                avgRating={movie.avgRating}
+                ratingCount={movie.ratingCount}
+                myRating={movie.myRating}
+                isAuthed={Boolean(user)}
+                onRate={handleRate}
+            />
+            {trailer || user ? (
+                <div className="flex flex-wrap items-center gap-2">
+                    {trailer ? <TrailerButton key={trailer.url} video={trailer} title={movie.title}/> : null}
+                    {user ? <WatchButtons movieId={movie.id} current={movie.myWatchStatus}/> : null}
                 </div>
-
-                <div className="flex min-w-0 flex-1 flex-col gap-5">
-                    <p className="text-muted-foreground">
-                        {movie.year} · {movie.country}
-                    </p>
-
-                    {user ? (
-                        <WatchButtons movieId={movie.id} current={movie.myWatchStatus}/>
-                    ) : null}
-
-                    <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
-                        {movie.director ? (
-                            <span className="inline-flex items-center gap-1.5">
-                                <User className="size-4"/>
-                                Режиссёр: {movie.director}
-                            </span>
-                        ) : null}
-                        {movie.durationMin ? (
-                            <span className="inline-flex items-center gap-1.5">
-                                <Clock className="size-4"/>
-                                {movie.durationMin} мин
-                            </span>
-                        ) : null}
-                        {movie.kind === 'SERIES' && seriesMeta(movie) ? (
-                            <span className="inline-flex items-center gap-1.5">
-                                <Tv className="size-4"/>
-                                {seriesMeta(movie)}
-                            </span>
-                        ) : null}
-                        <span className="inline-flex items-center gap-1.5">
-                            <Globe className="size-4"/>
-                            {movie.country}
-                        </span>
-                    </div>
-
-                    {displayGenres.length > 0 ? (
-                        <div className="flex flex-wrap gap-2">
-                            {displayGenres.map((genre) => (
-                                <span
-                                    key={genre}
-                                    className="rounded-full bg-secondary px-3 py-1 text-xs text-secondary-foreground"
-                                >
-                                    {genre}
-                                </span>
-                            ))}
-                        </div>
-                    ) : null}
-
-                    {movie.addedBy ? (
-                        <p className="text-xs text-muted-foreground">
-                            Добавил(а): {movie.addedBy}
-                        </p>
-                    ) : null}
-
-                    {movie.kind === 'SERIES' ? (
-                        <SeriesTabs
-                            movie={movie}
-                            reviews={reviews}
-                            isAuthed={Boolean(user)}
-                            onRate={handleRate}
-                        />
-                    ) : (
-                        <AboutSection
-                            movie={movie}
-                            reviews={reviews}
-                            isAuthed={Boolean(user)}
-                            onRate={handleRate}
-                        />
-                    )}
-                </div>
-            </div>
+            ) : null}
+            <Content key={movie.id} movie={movie} reviews={reviews} isAuthed={Boolean(user)}/>
+            {movie.addedBy ? (
+                <p className="text-sm text-foreground/70">Добавил(а): {movie.addedBy}</p>
+            ) : null}
         </div>
     );
 }

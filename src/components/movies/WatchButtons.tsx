@@ -24,23 +24,27 @@ export function WatchButtons({ movieId, current }: WatchButtonsProps) {
     };
 
     return (
-        <div className="flex flex-wrap gap-2">
+        <>
             <Button
+                aria-pressed={current === 'WATCHLIST'}
                 variant={current === 'WATCHLIST' ? 'default' : 'outline'}
                 size="sm"
+                className="px-2 max-[380px]:[&_svg]:hidden"
                 onClick={() => toggle('WATCHLIST')}
             >
                 <Bookmark className={current === 'WATCHLIST' ? 'fill-current' : undefined}/>
-                {current === 'WATCHLIST' ? 'В списке к просмотру' : 'Буду смотреть'}
+                {current === 'WATCHLIST' ? 'В списке' : 'К просмотру'}
             </Button>
             <Button
+                aria-pressed={current === 'WATCHED'}
                 variant={current === 'WATCHED' ? 'default' : 'outline'}
                 size="sm"
+                className="px-2 max-[380px]:[&_svg]:hidden"
                 onClick={() => toggle('WATCHED')}
             >
                 <Check/>
-                {current === 'WATCHED' ? 'Просмотрено' : 'Уже смотрел(а)'}
+                Просмотрено
             </Button>
-        </div>
+        </>
     );
 }
