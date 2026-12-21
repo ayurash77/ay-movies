@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useRouter } from '@tanstack/react-router';
 import {
     Bell,
@@ -93,10 +93,12 @@ export function Sidebar({
     user,
     onOpenTheme,
     onOpenProfile,
+    onSearchSubmit,
 }: {
     user: SessionUser | null;
     onOpenTheme?: () => void;
     onOpenProfile?: () => void;
+    onSearchSubmit?: () => void;
 }) {
     const router = useRouter();
     const navigate = useNavigate();
@@ -111,23 +113,40 @@ export function Sidebar({
     const [ query, setQuery ] = useState(urlQuery);
     const [ counts, setCounts ] = useState<SidebarCounts>(emptyCounts);
 
-    // Дебаунс: поиск из сайдбара ведёт в каталог с query в URL
+    const searchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    useEffect(() => () => {
+        if (searchTimeout.current === null) return;
+        clearTimeout(searchTimeout.current);
+        searchTimeout.current = null;
+    }, [ pathname, urlKind ]);
+
     useEffect(() => {
-        const handle = setTimeout(() => {
-            const trimmed = query.trim();
-            if (trimmed === urlQuery) return;
-            if (!trimmed && pathname !== '/movies') return;
-            navigate({
-                to: '/movies',
-                search: {
-                    ...(trimmed ? { q: trimmed } : {}),
-                    ...(urlKind ? { kind: urlKind as 'MOVIE' | 'SERIES' | 'CARTOON' } : {}),
-                },
-                replace: pathname === '/movies',
-            });
+        if (searchTimeout.current === null) setQuery(urlQuery);
+    }, [ pathname, urlKind, urlQuery ]);
+
+    const searchMovies = (value: string) => {
+        const q = value.trim() || undefined;
+        if (q === (urlQuery || undefined)) return;
+        navigate({
+            to: '/movies',
+            search: (previous) => ({
+                ...(pathname === '/movies' ? previous : {}),
+                q,
+            }),
+            replace: pathname === '/movies',
+        });
+    };
+
+    const handleQueryChange = (value: string) => {
+        setQuery(value);
+        if (onSearchSubmit) return;
+        if (searchTimeout.current !== null) clearTimeout(searchTimeout.current);
+        searchTimeout.current = setTimeout(() => {
+            searchTimeout.current = null;
+            searchMovies(value);
         }, 300);
-        return () => clearTimeout(handle);
-    }, [ query, urlQuery, pathname, navigate ]);
+    };
 
     useEffect(() => {
         let cancelled = false;
@@ -173,16 +192,41 @@ export function Sidebar({
                     Movie<span className="text-primary">Nest</span>
                 </Link>
 
-                <div className="relative">
-                    <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/>
+                <form
+                    role="search"
+                    className="relative"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        if (searchTimeout.current !== null) {
+                            clearTimeout(searchTimeout.current);
+                            searchTimeout.current = null;
+                        }
+                        searchMovies(query);
+                        onSearchSubmit?.();
+                    }}
+                >
+                    {onSearchSubmit ? (
+                        <Button
+                            type="submit"
+                            variant="ghost"
+                            size="icon"
+                            className="absolute left-0 top-0 text-muted-foreground"
+                            aria-label="Найти фильмы"
+                        >
+                            <Search/>
+                        </Button>
+                    ) : (
+                        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/>
+                    )}
                     <Input
                         value={query}
-                        onChange={(e) => setQuery(e.target.value)}
+                        onChange={(event) => handleQueryChange(event.target.value)}
                         placeholder="Поиск фильмов…"
-                        className="pl-8"
+                        className="pl-9"
                         aria-label="Поиск фильмов"
+                        enterKeyHint="search"
                     />
-                </div>
+                </form>
 
                 <nav className="flex flex-col gap-1">
                     <Link

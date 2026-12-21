@@ -98,6 +98,7 @@ function RootLayout() {
             <SheetContent>
                 <Sidebar
                     user={user}
+                    onSearchSubmit={() => setIsMobileMenuOpen(false)}
                     onOpenProfile={() => {
                         setIsMobileMenuOpen(false);
                         setProfileUserId(null);
