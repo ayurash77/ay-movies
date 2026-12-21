@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 
+import { toServedUploadUrl } from '@/lib/upload-url';
 import { formatRuDateTime } from '@/lib/date-format';
 
 async function getDb() {
@@ -22,9 +23,16 @@ export type AppNotification = {
     createdAtLabel: string;
     actorName: string | null;
     movieTitle: string | null;
+    imageUrl: string | null;
 };
 
 const notificationIdSchema = z.object({ notificationId: z.string().min(1) });
+
+function movieKindLabel(kind: string) {
+    if (kind === 'SERIES') return 'сериал';
+    if (kind === 'CARTOON') return 'мультфильм';
+    return 'фильм';
+}
 
 function mapNotification(item: {
     id: string;
@@ -34,14 +42,22 @@ function mapNotification(item: {
     href: string | null;
     readAt: Date | null;
     createdAt: Date;
-    actor: { name: string } | null;
-    movie: { title: string } | null;
+    actor: { name: string; avatarUrl: string | null } | null;
+    movie: { title: string; kind: string; posterUrl: string | null } | null;
 }): AppNotification {
     const createdAt = item.createdAt.toISOString();
+    let title = item.title;
+    if (item.actor && item.movie && item.type === 'NEW_MOVIE') {
+        title = `Новый ${movieKindLabel(item.movie.kind)} · ${item.actor.name}`;
+    } else if (item.actor && item.type === 'REVIEW') {
+        title = `Рецензия · ${item.actor.name}`;
+    } else if (item.actor && item.type === 'CHAT_MESSAGE') {
+        title = `Сообщение · ${item.actor.name}`;
+    }
     return {
         id: item.id,
         type: item.type,
-        title: item.title,
+        title,
         body: item.body,
         href: item.href,
         readAt: item.readAt?.toISOString() ?? null,
@@ -49,6 +65,7 @@ function mapNotification(item: {
         createdAtLabel: formatRuDateTime(createdAt),
         actorName: item.actor?.name ?? null,
         movieTitle: item.movie?.title ?? null,
+        imageUrl: toServedUploadUrl(item.movie ? item.movie.posterUrl : item.actor?.avatarUrl),
     };
 }
 
@@ -84,17 +101,13 @@ export async function createMovieNotifications(movieId: string, actorId: string)
     ].filter((id) => id !== actorId);
     if (!recipientIds.length) return;
 
-    const kindLabel = movie.kind === 'SERIES'
-        ? 'сериал'
-        : movie.kind === 'CARTOON' ? 'мультфильм' : 'фильм';
-
     await db.notification.createMany({
         data: recipientIds.map((userId) => ({
             userId,
             actorId,
             movieId: movie.id,
             type: 'NEW_MOVIE',
-            title: `${movie.createdBy!.name} добавил ${kindLabel}`,
+            title: `${movie.createdBy!.name} добавил ${movieKindLabel(movie.kind)}`,
             body: movie.title,
             href: `/movies/${movie.id}`,
         })),
@@ -212,8 +225,8 @@ export const listNotifications = createServerFn({ method: 'GET' }).handler(async
         orderBy: { createdAt: 'desc' },
         take: 80,
         include: {
-            actor: { select: { name: true } },
-            movie: { select: { title: true } },
+            actor: { select: { name: true, avatarUrl: true } },
+            movie: { select: { title: true, kind: true, posterUrl: true } },
         },
     });
 

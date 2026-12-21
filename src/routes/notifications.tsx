@@ -5,7 +5,8 @@ import { toast } from 'sonner';
 
 import { PageTitle } from '@/components/AppTitle';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
+import { ProgressiveImage } from '@/components/ui/progressive-image';
 import { cn } from '@/lib/utils';
 import {
     listNotifications,
@@ -35,55 +36,77 @@ function NotificationCard({ item, busy, onRead }: {
 }) {
     const isUnread = !item.readAt;
 
+    const { movieTitle, href } = item;
+    const reviewPrefix = `${movieTitle}: `;
+    const preview = movieTitle && item.body?.startsWith(reviewPrefix)
+        ? item.body.slice(reviewPrefix.length)
+        : item.body;
+    const heading = movieTitle || item.title;
+    const description = movieTitle ? item.title : preview;
+
     return (
-        <Card className={cn(isUnread && 'border-primary/45 bg-card-active')}>
-            <CardHeader className="flex-row items-start gap-3 space-y-0">
-                <span className={cn(
-                    'mt-0.5 grid size-9 shrink-0 place-items-center rounded-md bg-secondary text-badge-foreground',
+        <Card className={cn(
+            'relative flex-row items-center gap-3 p-3 shadow-sm',
+            href && 'transition-colors hover:border-primary/70 focus-within:ring-2 focus-within:ring-primary',
+            isUnread && 'border-primary/45 bg-card-active pr-14',
+        )}>
+            <ProgressiveImage
+                src={item.imageUrl ?? undefined}
+                alt=""
+                loading="lazy"
+                wrapperClassName={cn(
+                    'shrink-0 rounded-full bg-secondary text-badge-foreground',
+                    movieTitle ? 'h-[90px] w-[60px] rounded-md' : 'size-12',
                     isUnread && 'bg-primary/15 text-primary',
-                )}>
-                    {item.type === 'NEW_MOVIE' ? <Film className="size-4"/> : <Bell className="size-4"/>}
-                </span>
-                <div className="min-w-0 flex-1">
-                    <CardTitle className="text-base">{item.title}</CardTitle>
-                    {item.body ? (
-                        <p className="mt-1 text-sm text-muted-foreground">{item.body}</p>
-                    ) : null}
-                    <p className="mt-2 text-xs text-muted-foreground">{item.createdAtLabel}</p>
-                </div>
-                {isUnread ? (
-                    <span className="mt-1 size-2 rounded-full bg-primary"/>
-                ) : null}
-            </CardHeader>
-            <CardContent className="flex flex-wrap justify-end gap-2">
-                {item.href ? (
-                    <Button asChild variant="outline" size="sm">
+                )}
+                className="object-cover"
+                fallback={(
+                    <span className="grid size-full place-items-center">
+                        {movieTitle ? <Film className="size-5"/> : <Bell className="size-5"/>}
+                    </span>
+                )}
+            />
+            <div className="flex min-w-0 flex-1 flex-col gap-1 wrap-anywhere">
+                <h2 className="text-base font-semibold leading-tight">
+                    {href ? (
                         <a
-                            href={item.href}
+                            href={href}
+                            className="after:absolute after:inset-0 after:rounded-lg"
                             onClick={(event) => {
+                                if (!isUnread || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                                 event.preventDefault();
-                                void onRead(item.id).finally(() => {
-                                    window.location.assign(item.href!);
-                                });
+                                if (!busy) void onRead(item.id).finally(() => window.location.assign(href));
                             }}
                         >
-                            Открыть
+                            {heading}
                         </a>
-                    </Button>
+                    ) : heading}
+                </h2>
+                {description ? <p className="text-sm leading-snug text-foreground/80">{description}</p> : null}
+                {movieTitle && item.type !== 'NEW_MOVIE' && preview ? (
+                    <p className="line-clamp-2 text-sm leading-snug text-muted-foreground">{preview}</p>
                 ) : null}
-                {isUnread ? (
+                <time dateTime={item.createdAt} className="text-xs text-muted-foreground">{item.createdAtLabel}</time>
+            </div>
+            {isUnread ? (
+                <>
+                    <span className="pointer-events-none absolute right-5 top-4 size-2 rounded-full bg-primary">
+                        <span className="sr-only">Не прочитано</span>
+                    </span>
                     <Button
                         type="button"
                         variant="ghost"
-                        size="sm"
+                        size="icon"
+                        className="absolute right-0.5 bottom-1 z-10 size-11 text-foreground/75 disabled:pointer-events-auto [&_svg]:size-5"
+                        aria-label={`Отметить как прочитанное: ${heading}`}
+                        title="Отметить как прочитанное"
                         disabled={busy}
                         onClick={() => void onRead(item.id)}
                     >
                         {busy ? <Loader2 className="animate-spin"/> : <CheckCheck/>}
-                        Прочитано
                     </Button>
-                ) : null}
-            </CardContent>
+                </>
+            ) : null}
         </Card>
     );
 }
@@ -124,7 +147,7 @@ function NotificationsPage() {
     };
 
     return (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-3">
             <PageTitle title={unreadCount ? `Уведомления (${unreadCount})` : 'Уведомления'}/>
             <div className="flex flex-wrap justify-end gap-3">
                 {unreadCount ? (
@@ -146,7 +169,7 @@ function NotificationsPage() {
                     Уведомлений пока нет.
                 </p>
             ) : (
-                <div className="flex flex-col gap-3">
+                <div className="flex flex-col gap-2">
                     {notifications.map((item) => (
                         <NotificationCard
                             key={item.id}
