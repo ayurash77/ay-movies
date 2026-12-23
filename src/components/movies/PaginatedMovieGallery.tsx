@@ -35,77 +35,57 @@ export function PaginatedMovieGallery({
     onGenreCountChange,
 }: PaginatedMovieGalleryProps) {
     const [ page, setPage ] = useState(initialPage);
-    const [ isLoadingMore, setIsLoadingMore ] = useState(false);
-    const queryKey = `${query.q ?? ''}|${query.sort ?? ''}|${query.dir ?? ''}|${query.kind ?? ''}`;
-    const queryKeyRef = useRef(queryKey);
+    const [ filters, setFilters ] = useState({ hidden: new Set<string>(), groupByGenre: false });
+    const [ isLoading, setIsLoading ] = useState(false);
+    const [ failed, setFailed ] = useState(false);
+    const requestId = useRef(0);
+
+    const handleFiltersChange = useCallback((hidden: Set<string>, groupByGenre: boolean) => {
+        setFilters({ hidden, groupByGenre });
+    }, []);
 
     useEffect(() => {
-        queryKeyRef.current = queryKey;
-        setPage(initialPage);
-        setIsLoadingMore(false);
-    }, [ initialPage, queryKey ]);
+        onGenreCountChange?.(selectedGenre ? page.total : null);
+    }, [ onGenreCountChange, selectedGenre, page.total ]);
 
-    const handleLoadMore = useCallback(async () => {
-        if (isLoadingMore || page.nextCursor === null) return;
-        const requestQueryKey = queryKey;
-        setIsLoadingMore(true);
+    const loadPage = useCallback(async (previous?: MovieSearchPage) => {
+        const id = ++requestId.current;
+        const hiddenCountries = [ ...filters.hidden ];
+        const loadAll = filters.groupByGenre && !selectedGenre;
+        setFailed(false);
+        setIsLoading(true);
         try {
-            const next = await searchMovies({
-                data: { ...query, cursor: page.nextCursor },
-            });
-            setPage((current) => {
-                if (queryKeyRef.current !== requestQueryKey) return current;
-                const existingIds = new Set(current.items.map((movie) => movie.id));
-                const newItems = next.items.filter((movie) => !existingIds.has(movie.id));
-                return {
-                    items: [ ...current.items, ...newItems ],
-                    nextCursor: next.nextCursor,
-                    total: next.total,
-                };
-            });
-        } catch {
-            toast.error('Не удалось загрузить фильмы');
-        } finally {
-            setIsLoadingMore(false);
-        }
-    }, [ isLoadingMore, page.nextCursor, query, queryKey ]);
+            let result = previous ?? (hiddenCountries.length
+                ? await searchMovies({ data: { ...query, hiddenCountries } })
+                : initialPage);
+            if (id !== requestId.current) return;
 
-    const handleLoadCompleteSet = useCallback(async () => {
-        if (isLoadingMore || page.nextCursor === null) return;
-        const requestQueryKey = queryKey;
-        let cursor: number | null = page.nextCursor;
-        const loadedItems: MovieSearchPage['items'] = [];
-        let total = page.total;
-
-        setIsLoadingMore(true);
-        try {
-            while (cursor !== null) {
-                const requestCursor: number = cursor;
-                const nextPage: MovieSearchPage = await searchMovies({
-                    data: { ...query, cursor: requestCursor },
+            while ((previous || loadAll) && result.nextCursor !== null) {
+                const next = await searchMovies({
+                    data: { ...query, hiddenCountries, cursor: result.nextCursor },
                 });
-                if (queryKeyRef.current !== requestQueryKey) return;
-                loadedItems.push(...nextPage.items);
-                cursor = nextPage.nextCursor;
-                total = nextPage.total;
-            }
-
-            setPage((current) => {
-                if (queryKeyRef.current !== requestQueryKey) return current;
-                const existingIds = new Set(current.items.map((movie) => movie.id));
-                const newItems = loadedItems.filter((movie) => !existingIds.has(movie.id));
-                return {
-                    items: [ ...current.items, ...newItems ],
-                    nextCursor: null,
-                    total,
+                if (id !== requestId.current) return;
+                const existing = new Set(result.items.map((movie) => movie.id));
+                result = {
+                    ...next,
+                    items: [ ...result.items, ...next.items.filter((movie) => !existing.has(movie.id)) ],
                 };
-            });
+                if (!loadAll) break;
+            }
+            setPage(result);
         } catch {
+            if (id !== requestId.current) return;
+            setFailed(true);
             toast.error('Не удалось загрузить фильмы');
         } finally {
-            setIsLoadingMore(false);
+            if (id === requestId.current) setIsLoading(false);
         }
-    }, [ isLoadingMore, page.nextCursor, page.total, query, queryKey ]);
+    }, [ filters, initialPage, query, selectedGenre ]);
+
+    useEffect(() => {
+        void loadPage();
+        return () => { requestId.current++; };
+    }, [ loadPage ]);
 
     return (
         <div className="flex flex-col gap-5">
@@ -114,14 +94,16 @@ export function PaginatedMovieGallery({
                 emptyText={emptyText}
                 controlsStart={controlsStart}
                 controlsEnd={controlsEnd}
-                onNeedCompleteSet={handleLoadCompleteSet}
+                countryOptions={initialPage.countries}
+                onFiltersChange={handleFiltersChange}
                 preferenceScope={preferenceScope}
                 userId={userId}
                 selectedGenre={selectedGenre}
                 onSelectedGenreChange={onSelectedGenreChange}
-                onGenreCountChange={onGenreCountChange}
             />
-            {page.total > 0 ? (
+            {failed ? (
+                <Button variant="outline" onClick={() => void loadPage()}>Повторить загрузку</Button>
+            ) : page.total > 0 ? (
                 <div className="flex flex-col items-center gap-2">
                     <p className="text-xs text-muted-foreground">
                         Показано {page.items.length} из {page.total}
@@ -130,11 +112,11 @@ export function PaginatedMovieGallery({
                         <Button
                             type="button"
                             variant="outline"
-                            onClick={handleLoadMore}
-                            disabled={isLoadingMore}
+                            onClick={() => void loadPage(page)}
+                            disabled={isLoading}
                         >
-                            {isLoadingMore ? <Loader2 className="animate-spin"/> : null}
-                            {isLoadingMore ? 'Загрузка…' : 'Показать ещё'}
+                            {isLoading ? <Loader2 className="animate-spin"/> : null}
+                            {isLoading ? 'Загрузка…' : 'Показать ещё'}
                         </Button>
                     ) : null}
                 </div>

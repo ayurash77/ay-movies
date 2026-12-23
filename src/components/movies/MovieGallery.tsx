@@ -13,6 +13,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { catalogCountries, primaryCountry, splitCountries } from '@/lib/catalog-countries';
 import { readCatalogPreferences, storeCatalogPreferences } from '@/lib/catalog-preferences';
 import { groupMoviesByGenres } from '@/lib/genre-groups';
 import type { MovieCardData } from '@/lib/movie-data';
@@ -22,23 +23,15 @@ type MovieGalleryProps = {
     emptyText?: string;
     controlsStart?: ReactNode;
     controlsEnd?: ReactNode;
-    onNeedCompleteSet?: () => void;
+    countryOptions?: string[];
+    onFiltersChange?: (hidden: Set<string>, groupByGenre: boolean) => void;
     preferenceScope?: string;
     userId?: string | null;
     selectedGenre?: string | null;
     onSelectedGenreChange?: (genre: string | null) => void;
-    onGenreCountChange?: (count: number | null) => void;
 };
 
 const DOMESTIC_COUNTRIES = new Set([ 'россия', 'рф', 'ссср' ]);
-
-function splitCountries(country: string) {
-    return country.split(',').map((item) => item.trim()).filter(Boolean);
-}
-
-function primaryCountry(movie: MovieCardData) {
-    return splitCountries(movie.country)[0] ?? 'Без страны';
-}
 
 function originGroup(movie: MovieCardData) {
     const countries = splitCountries(movie.country).map((item) => item.toLowerCase());
@@ -113,12 +106,12 @@ export function MovieGallery({
     emptyText,
     controlsStart,
     controlsEnd,
-    onNeedCompleteSet,
+    countryOptions,
+    onFiltersChange,
     preferenceScope = 'default',
     userId,
     selectedGenre,
     onSelectedGenreChange,
-    onGenreCountChange,
 }: MovieGalleryProps) {
     const [ groupByOrigin, setGroupByOrigin ] = useState(true);
     const [ groupByCountry, setGroupByCountry ] = useState(false);
@@ -130,8 +123,8 @@ export function MovieGallery({
     const preferenceKey = `${userId ?? 'guest'}:${preferenceScope}`;
 
     const countries = useMemo(
-        () => [ ...new Set(movies.map(primaryCountry)) ].sort((a, b) => a.localeCompare(b, 'ru')),
-        [ movies ],
+        () => countryOptions ?? catalogCountries(movies),
+        [ countryOptions, movies ],
     );
 
     const visibleMovies = useMemo(
@@ -168,17 +161,12 @@ export function MovieGallery({
     }, [ groupByCountry, groupByGenre, groupByOrigin, hiddenCountries, loadedPreferenceKey, preferenceKey, preferenceScope, userId ]);
 
     useEffect(() => {
-        if (!currentSelectedGenre) {
-            onGenreCountChange?.(null);
-            return;
-        }
-        setGroupByGenre(true);
-    }, [ currentSelectedGenre, onGenreCountChange ]);
+        if (loadedPreferenceKey === preferenceKey) onFiltersChange?.(hiddenCountries, groupByGenre);
+    }, [ groupByGenre, hiddenCountries, loadedPreferenceKey, onFiltersChange, preferenceKey ]);
 
     useEffect(() => {
-        if (!currentSelectedGenre) return;
-        onGenreCountChange?.(selectedGenreMovies?.length ?? 0);
-    }, [ currentSelectedGenre, onGenreCountChange, selectedGenreMovies?.length ]);
+        if (currentSelectedGenre) setGroupByGenre(true);
+    }, [ currentSelectedGenre ]);
 
     const setSelectedGenreValue = useCallback((genre: string | null) => {
         if (onSelectedGenreChange) onSelectedGenreChange(genre);
@@ -197,8 +185,7 @@ export function MovieGallery({
     const setGenreGrouping = useCallback((checked: boolean) => {
         setGroupByGenre(checked);
         setSelectedGenreValue(null);
-        if (checked) onNeedCompleteSet?.();
-    }, [ onNeedCompleteSet, setSelectedGenreValue ]);
+    }, [ setSelectedGenreValue ]);
 
     const handleSelectGenre = useCallback((genre: string) => {
         setGroupByGenre(true);
@@ -327,31 +314,39 @@ export function MovieGallery({
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                         <Button variant="outline" size="icon" aria-label="Фильтры" title="Фильтры">
-                            <Filter/>
+                            <Filter className={hiddenCountries.size ? 'text-primary' : undefined}/>
                         </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="max-h-96 min-w-56 overflow-y-auto">
                         <div className="px-2 py-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                             Страны
                         </div>
+                        <DropdownMenuItem
+                            onSelect={(event) => {
+                                event.preventDefault();
+                                setHiddenCountries((current) => new Set([ ...current, ...countries ]));
+                            }}
+                        >
+                            Снять все
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                            disabled={!hiddenCountries.size}
+                            onSelect={() => setHiddenCountries(new Set())}
+                        >
+                            <RotateCcw/>
+                            Сбросить фильтры
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator/>
                         {countries.map((country) => (
                             <DropdownMenuCheckboxItem
                                 key={country}
                                 checked={!hiddenCountries.has(country)}
+                                onSelect={(event) => event.preventDefault()}
                                 onCheckedChange={() => toggleCountry(country)}
                             >
                                 {country}
                             </DropdownMenuCheckboxItem>
                         ))}
-                        {hiddenCountries.size ? (
-                            <>
-                                <DropdownMenuSeparator/>
-                                <DropdownMenuItem onSelect={() => setHiddenCountries(new Set())}>
-                                    <RotateCcw/>
-                                    Сбросить фильтры
-                                </DropdownMenuItem>
-                            </>
-                        ) : null}
                     </DropdownMenuContent>
                 </DropdownMenu>
 

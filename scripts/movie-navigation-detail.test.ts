@@ -19,6 +19,8 @@ function read(path: string) {
 test('catalog routes send genre to server and render counter from page total', () => {
     const movieData = read('src/lib/movie-data.ts');
     const serverMovies = read('src/server/movies.ts');
+    const gallery = read('src/components/movies/PaginatedMovieGallery.tsx');
+    assert.match(gallery, /onGenreCountChange\?\.\(selectedGenre \? page\.total : null\)/);
     const home = read('src/routes/index.tsx');
     const movies = read('src/routes/movies/index.tsx');
 
@@ -28,7 +30,8 @@ test('catalog routes send genre to server and render counter from page total', (
 
     for (const source of [ home, movies ]) {
         assert.match(source, /loaderDeps: \(\{ search \}\) => \(\{[^}]*genre: search\.genre/s);
-        assert.match(source, /genreCount = selectedGenre \? page\.total : null/);
+        assert.match(source, /onGenreCountChange=\{setGenreCount\}/);
+        assert.match(source, /genreCount \?\? page\.total/);
         assert.doesNotMatch(source, /genreCount \?\? '\.\.\.'/);
     }
 });

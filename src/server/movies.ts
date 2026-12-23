@@ -12,6 +12,7 @@ import {
     type MovieSort,
     type MovieSortDir,
 } from '@/lib/movie-data';
+import { countryFilter } from '@/lib/catalog-countries';
 import { GENRE_OPTIONS, normalizeGenre } from '@/lib/genre-groups';
 import { buildMovieDedupeKey } from '@/lib/movie-dedupe';
 import {
@@ -117,6 +118,7 @@ const searchMoviesSchema = z.object({
     dir: z.enum(movieSortDirOptions).optional(),
     kind: z.enum(movieKindOptions).optional(),
     genre: z.string().trim().max(80).optional(),
+    hiddenCountries: z.array(z.string().trim().min(1).max(100)).max(500).optional(),
     cursor: z.coerce.number().int().min(0).optional(),
 });
 
@@ -158,10 +160,15 @@ function searchWhere(data: SearchMoviesData) {
     };
 }
 
-function searchSqlWhere(data: SearchMoviesData) {
-    const params: Array<string | number> = [];
+function searchSqlWhere(data: SearchMoviesData, excluded: string[]) {
+    const params: Array<string | number | string[]> = [];
     const conditions: string[] = [];
     const q = data.q;
+
+    if (excluded.length) {
+        params.push(excluded);
+        conditions.push(`m."country" <> ALL($${params.length}::text[])`);
+    }
 
     if (data.kind) {
         params.push(data.kind);
@@ -199,10 +206,10 @@ function searchSqlWhere(data: SearchMoviesData) {
     };
 }
 
-async function ratingSortedMovieIds(db: Db, data: SearchMoviesData, offset: number) {
+async function ratingSortedMovieIds(db: Db, data: SearchMoviesData, offset: number, excluded: string[]) {
     const dir = data.dir ?? 'desc';
     const orderDir = dir === 'asc' ? 'ASC' : 'DESC';
-    const { params, sql } = searchSqlWhere(data);
+    const { params, sql } = searchSqlWhere(data, excluded);
     params.push(MOVIE_PAGE_SIZE);
     const limitParam = `$${params.length}`;
     params.push(offset);
@@ -237,11 +244,16 @@ export const searchMovies = createServerFn({ method: 'GET' })
         const where = searchWhere(data);
         const sort: MovieSort = data.sort ?? 'new';
         const dir: MovieSortDir = data.dir ?? 'desc';
-        const totalPromise = db.movie.count({ where });
+        const groups = await db.movie.groupBy({
+            by: [ 'country' ],
+            where,
+            _count: { _all: true },
+        });
+        const { countries, excluded, total } = countryFilter(groups, data.hiddenCountries);
         let ids: string[];
 
         if (sort === 'rating') {
-            ids = await ratingSortedMovieIds(db, data, offset);
+            ids = await ratingSortedMovieIds(db, data, offset, excluded);
         } else {
             const orderBy = sort === 'year'
                 ? [ { year: dir }, { createdAt: 'desc' as const }, { id: 'desc' as const } ]
@@ -250,7 +262,7 @@ export const searchMovies = createServerFn({ method: 'GET' })
                     : [ { createdAt: dir }, { id: dir } ];
 
             const movies = await db.movie.findMany({
-                where,
+                where: excluded.length ? { ...where, country: { notIn: excluded } } : where,
                 orderBy,
                 skip: offset,
                 take: MOVIE_PAGE_SIZE,
@@ -259,10 +271,7 @@ export const searchMovies = createServerFn({ method: 'GET' })
             ids = movies.map((movie) => movie.id);
         }
 
-        const [ total, cards ] = await Promise.all([
-            totalPromise,
-            toMovieCards(ids),
-        ]);
+        const cards = await toMovieCards(ids);
 
         // toMovieCards loses query order; ids keep requested sorting.
         const items = ids
@@ -272,7 +281,8 @@ export const searchMovies = createServerFn({ method: 'GET' })
 
         return {
             items,
-            nextCursor: nextOffset < total ? nextOffset : null,
+            countries,
+            nextCursor: items.length && nextOffset < total ? nextOffset : null,
             total,
         };
     });

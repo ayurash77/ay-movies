@@ -37,9 +37,11 @@ export type MovieSearchQuery = {
     dir?: MovieSortDir;
     kind?: MovieKind;
     genre?: string;
+    hiddenCountries?: string[];
 };
 
 export type MovieSearchPage = {
+    countries: string[];
     items: MovieCardData[];
     nextCursor: number | null;
     total: number;

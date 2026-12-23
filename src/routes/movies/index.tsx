@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { z } from 'zod';
 
@@ -53,7 +53,7 @@ function MoviesPage() {
     const title = kind ? KIND_TITLES[kind] : 'Все фильмы';
     const preferenceScope = `movies:${kind ?? 'all'}`;
     const selectedGenre = genre?.trim() || null;
-    const genreCount = selectedGenre ? page.total : null;
+    const [ genreCount, setGenreCount ] = useState<number | null>(null);
 
     useEffect(() => {
         const preferences = readCatalogPreferences(user?.id ?? null, preferenceScope);
@@ -92,10 +92,10 @@ function MoviesPage() {
             </button>
             <span className="shrink-0 text-muted-foreground">/</span>
             <span className="min-w-0 truncate text-primary">
-                {selectedGenre} ({genreCount ?? 0})
+                {selectedGenre} ({genreCount ?? page.total})
             </span>
         </span>
-    ) : undefined, [ genreCount, handleGenreChange, selectedGenre, title ]);
+    ) : undefined, [ genreCount, handleGenreChange, page.total, selectedGenre, title ]);
 
     const controls = useMemo(() => (
         <MovieCatalogControls
@@ -122,6 +122,7 @@ function MoviesPage() {
                 userId={user?.id ?? null}
                 selectedGenre={selectedGenre}
                 onSelectedGenreChange={handleGenreChange}
+                onGenreCountChange={setGenreCount}
             />
         </div>
     );
