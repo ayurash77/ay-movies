@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { readCatalogPosition, rememberCatalogPosition, safeReturnPath } from '../src/lib/catalog-navigation';
 import { formatAirDate, formatEpisodeCount } from '../src/components/movies/SeriesSeasons';
 
 test('formats Russian episode count forms and air dates deterministically', () => {
@@ -44,7 +45,43 @@ test('movie cards preserve the current catalog URL for detail back navigation', 
     assert.match(card, /search=\{\{ from: currentPath \}\}/);
     assert.match(detail, /from: z\.string\(\)\.optional\(\)/);
     assert.match(detail, /backTo = safeReturnPath\(from\)/);
+    assert.match(card, /state=\{\{ movieFrom: currentPath \}\}/);
+    assert.match(detail, /router\.history\.location\.state\.movieFrom !== backTo/);
+    assert.match(detail, /router\.history\.canGoBack\(\)/);
+    assert.match(detail, /router\.history\.back\(\)/);
+    assert.match(detail, /href=\{backTo\}/);
     assert.doesNotMatch(detail, /<Link to="\/">\s*<ArrowLeft/s);
+});
+
+test('direct movie links fall back to a safe internal catalog URL', () => {
+    const path = '/movies?kind=MOVIE&sort=title&genre=Криминал';
+    assert.equal(safeReturnPath(path), path);
+    for (const invalid of [ undefined, 'https://other.example', '//other.example', '/\\other.example', '/\n/other.example' ]) {
+        assert.equal(safeReturnPath(invalid), '/');
+    }
+});
+
+test('return position belongs to the original history entry and retains the loaded depth', () => {
+    const saved = { key: 'a', movieId: 'film-70', top: 211.5, count: 96 };
+    let value = '';
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    const storage = {
+        setItem: (_key: string, data: string) => { value = data; },
+        getItem: () => value,
+    };
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: { sessionStorage: storage } });
+    try {
+        rememberCatalogPosition(saved);
+        assert.deepEqual(readCatalogPosition('a'), saved);
+        assert.equal(readCatalogPosition('b'), null);
+        value = 'broken';
+        assert.equal(readCatalogPosition('a'), null);
+        value = JSON.stringify({ ...saved, count: -1 });
+        assert.equal(readCatalogPosition('a'), null);
+    } finally {
+        if (original) Object.defineProperty(globalThis, 'window', original);
+        else Reflect.deleteProperty(globalThis, 'window');
+    }
 });
 
 test('series detail page has compact about and seasons tabs', () => {

@@ -9,6 +9,7 @@ import { MovieDetailSkeleton } from '@/components/loading/RouteSkeletons';
 import { ReviewsSection } from '@/components/movies/ReviewsSection';
 import { MovieCast } from '@/components/movies/MovieCast';
 import { ProgressiveImage } from '@/components/ui/progressive-image';
+import { safeReturnPath } from '@/lib/catalog-navigation';
 import { mergeMovieVideoSources } from '@/lib/movie-videos';
 import { MovieRatings } from '@/components/movies/MovieRatings';
 import { MovieTrailers, TrailerButton } from '@/components/movies/MovieTrailers';
@@ -82,11 +83,6 @@ function watchLinkLabel(url: string) {
     } catch {
         return url;
     }
-}
-
-function safeReturnPath(value?: string) {
-    if (!value || !value.startsWith('/') || value.startsWith('//')) return '/';
-    return value;
 }
 
 function WatchLinksSection({ movie }: { movie: Pick<MovieDetails, 'watchLinks'> }) {
@@ -231,11 +227,19 @@ function MoviePage() {
     const backTo = safeReturnPath(from);
     const headerLeading = useMemo(() => (
         <Button asChild variant="ghost" size="icon" aria-label="Назад">
-            <a href={backTo}>
+            <a
+                href={backTo}
+                onClick={(event) => {
+                    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                    if (router.history.location.state.movieFrom !== backTo || !router.history.canGoBack()) return;
+                    event.preventDefault();
+                    router.history.back();
+                }}
+            >
                 <ArrowLeft/>
             </a>
         </Button>
-    ), [ backTo ]);
+    ), [ backTo, router ]);
     const headerActions = useMemo(() => movie.canEdit ? (
         <Button asChild size="sm" className="w-8 px-0" aria-label="Редактировать">
             <Link to="/movies/$movieId/edit" params={{ movieId: movie.id }}>

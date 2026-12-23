@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { useLocation } from '@tanstack/react-router';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
+import { readCatalogPosition, rememberCatalogPosition } from '@/lib/catalog-navigation';
 import type { MovieSearchPage, MovieSearchQuery } from '@/lib/movie-data';
 import { searchMovies } from '@/server/movies';
 
@@ -35,10 +37,18 @@ export function PaginatedMovieGallery({
     onGenreCountChange,
 }: PaginatedMovieGalleryProps) {
     const [ page, setPage ] = useState(initialPage);
-    const [ filters, setFilters ] = useState({ hidden: new Set<string>(), groupByGenre: false });
+    const historyKey = useLocation({ select: (location) => location.state.__TSR_key });
+    const [ filters, setFilters ] = useState<{ hidden: Set<string>; groupByGenre: boolean } | null>(null);
+    const restore = useRef<ReturnType<typeof readCatalogPosition>>(null);
+    const gallery = useRef<HTMLDivElement>(null);
+
     const [ isLoading, setIsLoading ] = useState(false);
     const [ failed, setFailed ] = useState(false);
     const requestId = useRef(0);
+
+    useEffect(() => {
+        restore.current = readCatalogPosition(historyKey);
+    }, [ historyKey ]);
 
     const handleFiltersChange = useCallback((hidden: Set<string>, groupByGenre: boolean) => {
         setFilters({ hidden, groupByGenre });
@@ -49,7 +59,9 @@ export function PaginatedMovieGallery({
     }, [ onGenreCountChange, selectedGenre, page.total ]);
 
     const loadPage = useCallback(async (previous?: MovieSearchPage) => {
+        if (!filters) return;
         const id = ++requestId.current;
+        const targetCount = previous ? previous.items.length + 1 : restore.current?.count ?? 0;
         const hiddenCountries = [ ...filters.hidden ];
         const loadAll = filters.groupByGenre && !selectedGenre;
         setFailed(false);
@@ -60,7 +72,7 @@ export function PaginatedMovieGallery({
                 : initialPage);
             if (id !== requestId.current) return;
 
-            while ((previous || loadAll) && result.nextCursor !== null) {
+            while (result.nextCursor !== null && (loadAll || result.items.length < targetCount)) {
                 const next = await searchMovies({
                     data: { ...query, hiddenCountries, cursor: result.nextCursor },
                 });
@@ -70,7 +82,6 @@ export function PaginatedMovieGallery({
                     ...next,
                     items: [ ...result.items, ...next.items.filter((movie) => !existing.has(movie.id)) ],
                 };
-                if (!loadAll) break;
             }
             setPage(result);
         } catch {
@@ -87,8 +98,36 @@ export function PaginatedMovieGallery({
         return () => { requestId.current++; };
     }, [ loadPage ]);
 
+    // The router restores scroll before the toolbar and extra pages have reached their final height.
+    useEffect(() => {
+        const saved = restore.current;
+        if (!saved || !filters || isLoading || failed || saved.key !== historyKey) return;
+        if (page.items.length < saved.count && page.nextCursor !== null) return;
+        const frame = requestAnimationFrame(() => {
+            restore.current = null;
+            const card = gallery.current?.querySelector(`[data-movie-id="${CSS.escape(saved.movieId)}"]`);
+            if (card) window.scrollBy(0, card.getBoundingClientRect().top - saved.top);
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [ failed, filters, historyKey, isLoading, page ]);
+
     return (
-        <div className="flex flex-col gap-5">
+        <div
+            ref={gallery}
+            className="flex flex-col gap-5"
+            onClickCapture={(event) => {
+                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                if (!historyKey || !(event.target instanceof Element)) return;
+                const card = event.target.closest<HTMLElement>('[data-movie-id]');
+                if (!card?.dataset.movieId) return;
+                rememberCatalogPosition({
+                    key: historyKey,
+                    movieId: card.dataset.movieId,
+                    top: card.getBoundingClientRect().top,
+                    count: page.items.length,
+                });
+            }}
+        >
             <MovieGallery
                 movies={page.items}
                 emptyText={emptyText}
