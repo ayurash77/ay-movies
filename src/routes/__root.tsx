@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { createRootRoute, HeadContent, Link, Outlet, Scripts, useLocation, useRouterState } from '@tanstack/react-router';
+import { createRootRoute, HeadContent, Link, Outlet, Scripts, useHydrated, useLocation, useRouterState } from '@tanstack/react-router';
 import { ArrowLeft, Film, Menu, Plus } from 'lucide-react';
 import { Toaster } from 'sonner';
 
@@ -55,7 +55,8 @@ function RootLayout() {
     const { pathname, searchStr } = useLocation();
     const appTitle = useAppTitle();
     const appToolbar = useAppToolbar();
-    const navigationPending = useRouterState({ select: (state) => state.status === 'pending' });
+    const hydrated = useHydrated();
+    const navigationPending = useRouterState({ select: (state) => state.status === 'pending' }) && hydrated;
     const [ isMobileMenuOpen, setIsMobileMenuOpen ] = useState(false);
     const [ isProfileOpen, setIsProfileOpen ] = useState(false);
     const [ profileUserId, setProfileUserId ] = useState<string | null>(null);
